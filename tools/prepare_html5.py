@@ -174,9 +174,11 @@ class South extends BaseStage
         switch (target)
         {
             case "bf" | "boyfriend":
-                PlayState.instance.moveCamera(false);
+                if (cameraBfOverride) camFollow.setPosition(cameraBfX, cameraBfY);
+                else PlayState.instance.moveCamera(false);
             case "dad" | "opponent":
-                PlayState.instance.moveCamera(true);
+                if (cameraDadOverride) camFollow.setPosition(cameraDadX, cameraDadY);
+                else PlayState.instance.moveCamera(true);
             case "gf" | "girlfriend":
                 if (gf != null)
                 {
