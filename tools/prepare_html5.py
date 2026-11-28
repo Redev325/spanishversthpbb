@@ -149,8 +149,17 @@ class South extends BaseStage
                 setSilhouette(true, 0);
             case 5:
                 if (gf != null) gf.alpha = 0;
-                if (kyleSprite != null) kyleSprite.alpha = 0;
-                if (kyleAltSprite != null) kyleAltSprite.alpha = 0;
+                // The original Lua stage hides the separate scripted singers
+                // here, not the background Kyle props. Hiding the stage props
+                // caused the wrong layers to disappear while extra actors stayed
+                // visible and overlapped the scene.
+                if (PlayState.instance != null)
+                {
+                    PlayState.instance.setSouthExtraCharacterAlpha("kyle1", 0);
+                    PlayState.instance.setSouthExtraCharacterAlpha("kyle c", 0);
+                    PlayState.instance.setSouthExtraCharacterAlpha("cledy s", 0);
+                }
+                fadeSprite("craig s", 0, 0);
             case 465:
                 if (PlayState.instance != null) PlayState.instance.setSouthBoyfriendSilhouette(false, 0);
                 else if (boyfriend != null) boyfriend.color = FlxColor.WHITE;
@@ -1426,7 +1435,8 @@ def patch_html5_character_swap_visibility(engine: Path) -> None:
 							dad.alpha = 0;
 							dad.visible = false;
 							dad = dadMap.get(value2);
-							dad.visible = true;""",
+							dad.visible = true;
+							dad.alpha = lastAlpha;""",
         ),
         (
             "gf",
