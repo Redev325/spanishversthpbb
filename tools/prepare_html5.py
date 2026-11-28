@@ -952,33 +952,48 @@ def patch_html5_menu_artwork(engine: Path) -> None:
 
 
 def patch_html5_note_type_config(engine: Path) -> None:
-    """Return safely when a chart note type has no optional config file."""
+    """Safely handle missing or malformed optional note-type configs on HTML5."""
     config_file = engine / "source" / "backend" / "NoteTypesConfig.hx"
     source = config_file.read_text(encoding="utf-8")
     marker = "// HTML5 note-type missing-config guard"
-    if marker in source:
-        return
+    old = """\t\tvar str:String = Paths.getTextFromFile('custom_notetypes/$name.txt');
+\t\tif(str == null || !str.contains(':') || !str.contains('=')) noteTypesData.set(name, null);"""
+    new = """\t\tvar str:String = Paths.getTextFromFile('custom_notetypes/$name.txt');
+\t\t// HTML5 note-type missing-config guard
+\t\t// A chart may reference a note type with no optional property file.
+\t\t// Return immediately: CoolUtil.listFromString must never receive null.
+\t\tif(name == null || name.length == 0 || str == null || !str.contains(':') || !str.contains('='))
+\t\t{
+\t\t\tnoteTypesData.set(name, null);
+\t\t\treturn null;
+\t\t}"""
+    if marker not in source:
+        if source.count(old) != 1:
+            raise RuntimeError("Cannot locate the unique NoteTypesConfig.loadNoteTypeData parser.")
+        source = source.replace(old, new, 1)
+        config_file.write_text(source, encoding="utf-8")
+    elif "return null;" not in source[source.index(marker):source.index("var parsed:Array<NoteTypeProperty>", source.index(marker))]:
+        raise RuntimeError("Existing note-type guard is present but does not return before parsing.")
 
-    old = """		var str:String = Paths.getTextFromFile('custom_notetypes/$name.txt');
-		if(str == null || !str.contains(':') || !str.contains('=')) noteTypesData.set(name, null);
-
-		var parsed:Array<NoteTypeProperty> = [];
-		var lines:Array<String> = CoolUtil.listFromString(str);"""
-    new = """		var str:String = Paths.getTextFromFile('custom_notetypes/$name.txt');
-		// HTML5 note-type missing-config guard
-		// Note-type property files are optional; do not trim a null or empty string.
-		if(str == null || (!str.contains(':') && !str.contains('=')))
-		{
-			noteTypesData.set(name, null);
-			return null;
-		}
-
-		var parsed:Array<NoteTypeProperty> = [];
-		var lines:Array<String> = CoolUtil.listFromString(str);"""
-    if source.count(old) != 1:
-        raise RuntimeError("Cannot locate the unique NoteTypesConfig.loadNoteTypeData parser.")
-    config_file.write_text(source.replace(old, new, 1), encoding="utf-8")
-
+    # Keep the shared string-list helper safe as a second line of defense.
+    # Some HTML5 asset lookups can return null for absent optional text files.
+    cool_file = engine / "source" / "backend" / "CoolUtil.hx"
+    cool = cool_file.read_text(encoding="utf-8")
+    cool_marker = "// HTML5 null-safe text list"
+    if cool_marker not in cool:
+        old_list = """\tinline public static function listFromString(string:String):Array<String>
+\t{
+\t\tvar daList:Array<String> = [];
+\t\tdaList = string.trim().split('\\n');"""
+        new_list = """\tinline public static function listFromString(string:String):Array<String>
+\t{
+\t\t// HTML5 null-safe text list
+\t\tif (string == null || string.length == 0) return [];
+\t\tvar daList:Array<String> = [];
+\t\tdaList = string.trim().split('\\n');"""
+        if cool.count(old_list) != 1:
+            raise RuntimeError("Cannot locate the unique CoolUtil.listFromString implementation.")
+        cool_file.write_text(cool.replace(old_list, new_list, 1), encoding="utf-8")
 
 def patch_note_types(engine: Path) -> None:
     note_file = engine / "source" / "objects" / "Note.hx"
