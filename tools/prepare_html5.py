@@ -116,6 +116,11 @@ class South extends BaseStage
         if (kyleAltAnim != null) kyleAltAnim.frameRate = 17;
         kyleAltSprite.animation.addByPrefix("anim1", "anim", 24, false);
 
+        // Separate Craig stage prop controlled by the chart's "craig s.alpha" events.
+        var craigStage = addAnimated("craig s", "characters/craig", 1700, 490,
+            0.9, 0.9, "oh", 16, true);
+        craigStage.alpha = 0;
+
         anim1 = addAnimated("anim1", "anim1", -30, 230, 1.1, 1.1, "anim", 24, false, true);
         anim1.alpha = 0;
         anim1.animation.addByPrefix("idle anim", "idle anim", 17, true);
@@ -361,7 +366,12 @@ class South extends BaseStage
             case "Set Property":
                 var parts = value1.split(".");
                 if (parts.length == 2 && parts[1] == "alpha")
-                    fadeSprite(parts[0], Math.isNaN(n2) ? 0 : n2, 0);
+                {
+                    var alphaValue = Math.isNaN(n2) ? 0 : n2;
+                    var handledByCharacter = PlayState.instance != null
+                        && PlayState.instance.setSouthExtraCharacterAlpha(parts[0], alphaValue);
+                    if (!handledByCharacter) fadeSprite(parts[0], alphaValue, 0);
+                }
             case "Play Animation":
                 if (value1 == "1" && anim1 != null) anim1.animation.play("anim", true);
                 if (value1 == "2" && anim2 != null) anim2.animation.play("anim", true);
@@ -1190,30 +1200,36 @@ def patch_html5_south_extra_characters(engine: Path) -> None:
 \t\tinsertSouthExtraCharacter(southExtraCledy);
 \t}
 
+\tpublic function setSouthExtraCharacterAlpha(tag:String, target:Float):Bool
+\t{
+\t\tif (curStage != "south" || tag == null || Math.isNaN(target)) return false;
+\t\tvar actor:Character = null;
+\t\tswitch (tag.toLowerCase())
+\t\t{
+\t\t\tcase "kyle1": actor = southExtraKyle;
+\t\t\tcase "kyle c": actor = southExtraKyleCorrupted;
+\t\t\tcase "cledy s": actor = southExtraCledy;
+\t\t}
+\t\tif (actor == null) return false;
+\t\tif (target < 0) target = 0;
+\t\tif (target > 1) target = 1;
+\t\tactor.alpha = target;
+\t\tactor.visible = target > 0.01;
+\t\treturn true;
+\t}
+
 \tfunction updateSouthExtraCharacterVisibility():Void
 \t{
 \t\tif (curStage != "south") return;
 \t\tvar songMs:Float = Conductor.songPosition;
-\t\t// The source chart switches normal/corrupted Kyle only for this
-\t\t// specific turn; retain the normal actor for the rest of his notes.
-\t\tvar kyleWindow:Bool = songMs >= 0 && songMs < 114500;
-\t\tvar corruptedWindow:Bool = songMs >= 87916.7 && songMs < 100083.3;
-\t\tif (southExtraKyle != null)
-\t\t{
-\t\t\tsouthExtraKyle.visible = kyleWindow && !corruptedWindow;
-\t\t\tsouthExtraKyle.alpha = southExtraKyle.visible ? 1 : 0;
-\t\t}
-\t\tif (southExtraKyleCorrupted != null)
-\t\t{
-\t\t\tsouthExtraKyleCorrupted.visible = kyleWindow && corruptedWindow;
-\t\t\tsouthExtraKyleCorrupted.alpha = southExtraKyleCorrupted.visible ? 1 : 0;
-\t\t}
-\t\tif (southExtraCledy != null && (songMs < 219310.3 || songMs >= 261000))
+\t\t// The chart itself controls the fade-in points; these guards only
+\t\t// hide the extra actors after their final note/scene has completed.
+\t\tif (southExtraCledy != null && songMs >= 263606.9)
 \t\t{
 \t\t\tsouthExtraCledy.alpha = 0;
 \t\t\tsouthExtraCledy.visible = false;
 \t\t}
-\t\tif (southExtraCraig != null && (songMs < 228155.2 || songMs >= 305000))
+\t\tif (southExtraCraig != null && songMs >= 306565.5)
 \t\t{
 \t\t\tsouthExtraCraig.alpha = 0;
 \t\t\tsouthExtraCraig.visible = false;
@@ -1228,8 +1244,11 @@ def patch_html5_south_extra_characters(engine: Path) -> None:
 \t\tswitch (note.noteType == null ? "" : note.noteType.toLowerCase())
 \t\t{
 \t\t\tcase "kyle":
-\t\t\t\tactor = (songMs >= 87916.7 && songMs < 100083.3)
-\t\t\t\t\t? southExtraKyleCorrupted : southExtraKyle;
+\t\t\t\tif (southExtraKyle != null && southExtraKyle.visible && southExtraKyle.alpha > 0.01)
+\t\t\t\t\tactor = southExtraKyle;
+\t\t\t\telse if (southExtraKyleCorrupted != null && southExtraKyleCorrupted.visible
+\t\t\t\t\t&& southExtraKyleCorrupted.alpha > 0.01)
+\t\t\t\t\tactor = southExtraKyleCorrupted;
 \t\t\tcase "cledynote":
 \t\t\t\tactor = southExtraCledy;
 \t\t\tcase "craignote":
