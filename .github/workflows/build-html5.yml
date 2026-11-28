@@ -105,6 +105,21 @@ jobs:
           cp -a "$WEB_DIR/." _site/
           cp "$RUNNER_TEMP/html5-build-report.json" _site/BUILD-REPORT.json
 
+          # Keep Psych Engine's built-in Monster difficulty charts available
+          # as direct static assets as well as Lime manifest entries. Some
+          # static hosts intermittently return 503 for manifest-backed files.
+          MONSTER_SOURCE="PsychEngine/assets/shared/data/monster"
+          MONSTER_DEST="_site/assets/shared/data/monster"
+          for chart in monster-easy.json monster.json monster-hard.json; do
+            if [ ! -s "$MONSTER_SOURCE/$chart" ]; then
+              echo "Missing built-in Psych Engine asset: $MONSTER_SOURCE/$chart" >&2
+              exit 1
+            fi
+            mkdir -p "$MONSTER_DEST"
+            cp -f "$MONSTER_SOURCE/$chart" "$MONSTER_DEST/$chart"
+            test -s "$MONSTER_DEST/$chart"
+          done
+
           # Verify every asset selected by the preparation script made it into
           # the actual compiled Lime web asset manifests before publishing.
           python3 tools/verify_html5_assets.py \
