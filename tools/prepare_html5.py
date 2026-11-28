@@ -1109,6 +1109,191 @@ def patch_html5_stage_updates(engine: Path) -> None:
         play_file.write_text(source, encoding="utf-8")
 
 
+def patch_html5_south_extra_characters(engine: Path) -> None:
+    """Replace the Lua-created Kyle, corrupted Kyle, Clyde and Craig actors on HTML5."""
+    play_file = engine / "source" / "states" / "PlayState.hx"
+    source = play_file.read_text(encoding="utf-8")
+
+    class_marker = "class PlayState extends MusicBeatState\n{"
+    fields = """class PlayState extends MusicBeatState
+{
+\tvar southExtraKyle:Character;
+\tvar southExtraKyleCorrupted:Character;
+\tvar southExtraCraig:Character;
+\tvar southExtraCledy:Character;
+
+\tfunction setSouthExtraCharacterFps(character:Character, fps:Int):Void
+\t{
+\t\tif (character == null || character.animation == null) return;
+\t\tfor (name in ["idle", "singLEFT", "singDOWN", "singUP", "singRIGHT"])
+\t\t{
+\t\t\tvar animation = character.animation.getByName(name);
+\t\t\tif (animation != null) animation.frameRate = fps;
+\t\t}
+\t}
+
+\tfunction insertSouthExtraCharacter(character:Character):Void
+\t{
+\t\tif (character == null) return;
+\t\t// The original Lua-created actors are added before the regular character
+\t\t// groups. Keep that layer order so they do not cover Cartman/Kenny/etc.
+\t\tvar stageIndex:Int = members.indexOf(gfGroup);
+\t\tif (stageIndex >= 0) insert(stageIndex, character);
+\t\telse add(character);
+\t}
+
+\tfunction createSouthExtraCharacters():Void
+\t{
+\t\tif (curStage != "south" || southExtraKyle != null) return;
+
+\t\t// Kyle is a separate singer for the chart's 112 "kyle" notes; the
+\t\t// small BGSprite named "kyle" is only the stage prop, not this actor.
+\t\tsouthExtraKyle = new Character(600, 100, "kyle");
+\t\tsouthExtraKyle.singDuration = 6;
+\t\tsouthExtraKyle.addOffset("singLEFT", 70, -48);
+\t\tsetSouthExtraCharacterFps(southExtraKyle, 20);
+\t\tsouthExtraKyle.alpha = 1;
+\t\tsouthExtraKyle.visible = true;
+\t\tinsertSouthExtraCharacter(southExtraKyle);
+
+\t\tsouthExtraKyleCorrupted = new Character(600, 100, "kyle c");
+\t\tsouthExtraKyleCorrupted.singDuration = 6;
+\t\tsetSouthExtraCharacterFps(southExtraKyleCorrupted, 15);
+\t\tsouthExtraKyleCorrupted.alpha = 0;
+\t\tsouthExtraKyleCorrupted.visible = false;
+\t\tinsertSouthExtraCharacter(southExtraKyleCorrupted);
+
+\t\t// These two independent actors receive the chart's cledyNOTE and
+\t\t// craignote arrows; normal BF animation is intentionally suppressed.
+\t\tsouthExtraCraig = new Character(1670, 400, "craig");
+\t\tsouthExtraCraig.singDuration = 6;
+\t\tsouthExtraCraig.addOffset("idle", -10, -65);
+\t\tsouthExtraCraig.addOffset("singLEFT", 69, -96);
+\t\tsouthExtraCraig.addOffset("singDOWN", 25, -104);
+\t\tsouthExtraCraig.addOffset("singUP", 110, -43);
+\t\tsouthExtraCraig.addOffset("singRIGHT", -82, -70);
+\t\tsetSouthExtraCharacterFps(southExtraCraig, 17);
+\t\tsouthExtraCraig.alpha = 0;
+\t\tsouthExtraCraig.visible = false;
+\t\tinsertSouthExtraCharacter(southExtraCraig);
+
+\t\tsouthExtraCledy = new Character(700, 220, "cledy");
+\t\tsouthExtraCledy.singDuration = 6;
+\t\tsouthExtraCledy.addOffset("idle", -10, -65);
+\t\tsouthExtraCledy.addOffset("singLEFT", 77, -69);
+\t\tsouthExtraCledy.addOffset("singDOWN", -3, -109);
+\t\tsouthExtraCledy.addOffset("singUP", -15, -31);
+\t\tsouthExtraCledy.addOffset("singRIGHT", -81, -62);
+\t\tsetSouthExtraCharacterFps(southExtraCledy, 18);
+\t\tsouthExtraCledy.alpha = 0;
+\t\tsouthExtraCledy.visible = false;
+\t\tinsertSouthExtraCharacter(southExtraCledy);
+\t}
+
+\tfunction updateSouthExtraCharacterVisibility():Void
+\t{
+\t\tif (curStage != "south") return;
+\t\tvar songMs:Float = Conductor.songPosition;
+\t\t// The source chart switches normal/corrupted Kyle only for this
+\t\t// specific turn; retain the normal actor for the rest of his notes.
+\t\tvar kyleWindow:Bool = songMs >= 0 && songMs < 114500;
+\t\tvar corruptedWindow:Bool = songMs >= 87916.7 && songMs < 100083.3;
+\t\tif (southExtraKyle != null)
+\t\t{
+\t\t\tsouthExtraKyle.visible = kyleWindow && !corruptedWindow;
+\t\t\tsouthExtraKyle.alpha = southExtraKyle.visible ? 1 : 0;
+\t\t}
+\t\tif (southExtraKyleCorrupted != null)
+\t\t{
+\t\t\tsouthExtraKyleCorrupted.visible = kyleWindow && corruptedWindow;
+\t\t\tsouthExtraKyleCorrupted.alpha = southExtraKyleCorrupted.visible ? 1 : 0;
+\t\t}
+\t\tif (southExtraCledy != null && (songMs < 219310.3 || songMs >= 261000))
+\t\t{
+\t\t\tsouthExtraCledy.alpha = 0;
+\t\t\tsouthExtraCledy.visible = false;
+\t\t}
+\t\tif (southExtraCraig != null && (songMs < 228155.2 || songMs >= 305000))
+\t\t{
+\t\t\tsouthExtraCraig.alpha = 0;
+\t\t\tsouthExtraCraig.visible = false;
+\t\t}
+\t}
+
+\tfunction animateSouthExtraCharacterForNote(note:Note):Void
+\t{
+\t\tif (curStage != "south" || note == null) return;
+\t\tvar actor:Character = null;
+\t\tvar songMs:Float = Conductor.songPosition;
+\t\tswitch (note.noteType == null ? "" : note.noteType.toLowerCase())
+\t\t{
+\t\t\tcase "kyle":
+\t\t\t\tactor = (songMs >= 87916.7 && songMs < 100083.3)
+\t\t\t\t\t? southExtraKyleCorrupted : southExtraKyle;
+\t\t\tcase "cledynote":
+\t\t\t\tactor = southExtraCledy;
+\t\t\tcase "craignote":
+\t\t\t\tactor = southExtraCraig;
+\t\t}
+\t\tif (actor == null) return;
+\t\tvar direction:Int = Std.int(Math.abs(note.noteData));
+\t\tif (direction < 0 || direction >= singAnimations.length) return;
+\t\tvar animationName:String = singAnimations[direction];
+\t\tif (actor.animation.getByName(animationName) == null) return;
+\t\tactor.visible = true;
+\t\tactor.alpha = 1;
+\t\tactor.playAnim(animationName, true);
+\t\tactor.holdTimer = 0;
+\t}
+"""
+    if "var southExtraKyle:Character;" not in source:
+        if source.count(class_marker) != 1:
+            raise RuntimeError("Cannot locate PlayState class declaration for extra South actors.")
+        source = source.replace(class_marker, fields, 1)
+
+    # Create the actors once the normal character groups and characters exist,
+    # while still placing the extras behind the normal gameplay characters.
+    create_marker = "\t\tstagesFunc(function(stage:BaseStage) stage.createPost());"
+    create_code = "\t\tcreateSouthExtraCharacters();\n" + create_marker
+    if "createSouthExtraCharacters();" not in source:
+        if source.count(create_marker) != 1:
+            raise RuntimeError("Cannot locate PlayState stage createPost() call.")
+        source = source.replace(create_marker, create_code, 1)
+
+    # Character objects are state members and update through super.update().
+    update_marker = "\t\tsuper.update(elapsed);"
+    update_code = update_marker + "\n\t\tupdateSouthExtraCharacterVisibility();"
+    if "updateSouthExtraCharacterVisibility();" not in source:
+        if source.count(update_marker) != 1:
+            raise RuntimeError("Cannot locate PlayState.update() super call for extra actors.")
+        source = source.replace(update_marker, update_code, 1)
+
+    # Route custom note types to their dedicated actors on both player and
+    # opponent hits; the Note.hx port suppresses the default character sing.
+    opponent_marker = "\t\tif(note.noteType == 'Hey!' && dad.animOffsets.exists('hey')) {"
+    opponent_code = "\t\tanimateSouthExtraCharacterForNote(note);\n" + opponent_marker
+    if "animateSouthExtraCharacterForNote(note);" not in source:
+        if source.count(opponent_marker) != 1:
+            raise RuntimeError("Cannot locate opponentNoteHit() custom actor insertion point.")
+        source = source.replace(opponent_marker, opponent_code, 1)
+
+    good_marker = "\t\tif(!note.noAnimation) {"
+    good_func_start = source.find("public function goodNoteHit(note:Note):Void")
+    if good_func_start < 0:
+        raise RuntimeError("Cannot locate goodNoteHit() for custom actors.")
+    good_func_end = source.find("\n\tpublic function invalidateNote", good_func_start)
+    if good_func_end < 0:
+        raise RuntimeError("Cannot locate end of goodNoteHit().")
+    good_body = source[good_func_start:good_func_end]
+    if "animateSouthExtraCharacterForNote(note);" not in good_body:
+        if good_body.count(good_marker) != 1:
+            raise RuntimeError("Cannot locate goodNoteHit() note animation block.")
+        abs_pos = good_func_start + good_body.index(good_marker)
+        source = source[:abs_pos] + "\t\tanimateSouthExtraCharacterForNote(note);\n" + source[abs_pos:]
+
+    play_file.write_text(source, encoding="utf-8")
+
+
 def patch_html5_character_swap_visibility(engine: Path) -> None:
     """Make cached chart characters visible whenever a Change Character event selects them."""
     play_file = engine / "source" / "states" / "PlayState.hx"
@@ -1409,6 +1594,7 @@ def prepare(engine: Path, mod: Path) -> dict[str, object]:
     patch_html5_note_type_config(engine)
     patch_html5_character_swap_visibility(engine)
     patch_html5_stage_updates(engine)
+    patch_html5_south_extra_characters(engine)
     patch_note_types(engine)
     patch_stage_registration(engine)
     stage_file = engine / "source" / "states" / "stages" / "South.hx"
