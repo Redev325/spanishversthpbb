@@ -82,6 +82,10 @@ class South extends BaseStage
     {
         var sprite = new BGSprite(image, x, y, 1, 1, [prefix], loop);
         sprite.scale.set(scaleX, scaleY);
+        // Lua's scaleObject() refreshes the sprite bounds. Without this,
+        // HaxeFlixel still culls against the unscaled frame size and the large
+        // backgrounds can appear clipped or shifted at the camera edges.
+        sprite.updateHitbox();
         var anim = sprite.animation.getByName(prefix);
         if (anim != null) anim.frameRate = fps;
         return register(tag, sprite, hud);
@@ -92,6 +96,7 @@ class South extends BaseStage
         // The source stage opens on a white field, then reveals its animated layers.
         whiteBg = addStill("white", "white", -1700, -500);
         whiteBg.scale.set(3, 2.7);
+        whiteBg.updateHitbox();
         whiteBg.alpha = 1;
 
         bg1 = addAnimated("bg", "bg", -1670, -1140, 2.7, 2.7, "bg a", 17, true);
