@@ -53,10 +53,15 @@ class South extends BaseStage
     var kyleAltSprite:BGSprite;
     var vignette:BGSprite;
     var funnyEffect:BGSprite;
+    // Chart coordinates are optional overrides; otherwise use Psych's live
+    // character midpoint/camera-position calculations.
     var cameraDadX:Float = -500;
     var cameraDadY:Float = 100;
     var cameraBfX:Float = 1200;
     var cameraBfY:Float = 150;
+    var cameraDadOverride:Bool = false;
+    var cameraBfOverride:Bool = false;
+    var forcedCameraTarget:String = "";
     var cameraZoomTween:FlxTween;
 
     function register(tag:String, sprite:BGSprite, hud:Bool = false):BGSprite
@@ -153,14 +158,59 @@ class South extends BaseStage
         }
     }
 
+    function focusCameraTarget(target:String):Void
+    {
+        if (PlayState.instance == null || camFollow == null) return;
+        switch (target)
+        {
+            case "bf" | "boyfriend":
+                PlayState.instance.moveCamera(false);
+            case "dad" | "opponent":
+                PlayState.instance.moveCamera(true);
+            case "gf" | "girlfriend":
+                if (gf != null)
+                {
+                    var midpoint = gf.getMidpoint();
+                    camFollow.setPosition(midpoint.x, midpoint.y);
+                    camFollow.x += gf.cameraPosition[0];
+                    camFollow.y += gf.cameraPosition[1];
+                    var offsets = PlayState.instance.girlfriendCameraOffset;
+                    if (offsets != null && offsets.length > 1)
+                    {
+                        camFollow.x += offsets[0];
+                        camFollow.y += offsets[1];
+                    }
+                }
+        }
+    }
+
     override function sectionHit():Void
     {
-        if (camFollow == null || PlayState.SONG == null || PlayState.SONG.notes == null
-            || curSection < 0 || curSection >= PlayState.SONG.notes.length) return;
-        if (PlayState.SONG.notes[curSection].mustHitSection)
-            camFollow.setPosition(cameraBfX, cameraBfY);
+        if (camFollow == null || PlayState.instance == null || PlayState.SONG == null
+            || PlayState.SONG.notes == null || curSection < 0
+            || curSection >= PlayState.SONG.notes.length) return;
+
+        // The source event keeps the last valid character target active.
+        if (forcedCameraTarget.length > 0)
+        {
+            focusCameraTarget(forcedCameraTarget);
+            return;
+        }
+
+        var section = PlayState.SONG.notes[curSection];
+        if (section == null) return;
+        if (section.gfSection)
+            focusCameraTarget("gf");
+        else if (section.mustHitSection)
+        {
+            if (cameraBfOverride) camFollow.setPosition(cameraBfX, cameraBfY);
+            else PlayState.instance.moveCamera(false);
+        }
         else
-            camFollow.setPosition(cameraDadX, cameraDadY);
+        {
+            if (cameraDadOverride) camFollow.setPosition(cameraDadX, cameraDadY);
+            else PlayState.instance.moveCamera(true);
+        }
     }
 
     function fadeSprite(tag:String, target:Float, duration:Float):Void
@@ -214,9 +264,41 @@ class South extends BaseStage
             case "aofisetiBF" | "aofisetiBF-fest":
                 if (!Math.isNaN(n1)) cameraBfX = n1;
                 if (!Math.isNaN(n2)) cameraBfY = n2;
+                if (!Math.isNaN(n1) && !Math.isNaN(n2)) cameraBfOverride = true;
+                if (eventName.toLowerCase() == "aofisetibf-fest" && cameraBfOverride)
+                {
+                    camFollow.setPosition(cameraBfX, cameraBfY);
+                    if (camGame != null) camGame.scroll.set(cameraBfX, cameraBfY);
+                }
             case "aofisetiDad" | "aofisetiDad-fest":
                 if (!Math.isNaN(n1)) cameraDadX = n1;
                 if (!Math.isNaN(n2)) cameraDadY = n2;
+                if (!Math.isNaN(n1) && !Math.isNaN(n2)) cameraDadOverride = true;
+                if (eventName.toLowerCase() == "aofisetidad-fest" && cameraDadOverride)
+                {
+                    camFollow.setPosition(cameraDadX, cameraDadY);
+                    if (camGame != null) camGame.scroll.set(cameraDadX, cameraDadY);
+                }
+            case "acamera_target":
+                var target = value1 == null ? "" : value1.toLowerCase().trim();
+                var requestedSpeed = Std.parseFloat(value2);
+                if (PlayState.instance != null && !Math.isNaN(requestedSpeed)
+                    && requestedSpeed > 0 && requestedSpeed <= 10)
+                    PlayState.instance.cameraSpeed = requestedSpeed;
+
+                switch (target)
+                {
+                    case "bf" | "boyfriend":
+                        forcedCameraTarget = "bf";
+                        focusCameraTarget(forcedCameraTarget);
+                    case "dad" | "opponent":
+                        forcedCameraTarget = "dad";
+                        focusCameraTarget(forcedCameraTarget);
+                    case "gf" | "girlfriend":
+                        forcedCameraTarget = "gf";
+                        focusCameraTarget(forcedCameraTarget);
+                    // Non-character targets intentionally leave the current target unchanged.
+                }
             case "aCamaraZoom" | "aCamaraZoom1" | "aCamaraZoom3":
                 if (!Math.isNaN(n1) && n1 > 0 && n1 <= 4)
                 {
@@ -1000,9 +1082,10 @@ def patch_note_types(engine: Path) -> None:
     source = note_file.read_text(encoding="utf-8")
     marker = "\t\t\t\tcase 'GF Sing':\n\t\t\t\t\tgfNote = true;"
     addition = (
-        "\t\t\t\tcase 'kyle':\n"
-        "\t\t\t\t\t// The source mod marks Kyle notes as non-animating notes.\n"
+        "\t\t\t\tcase 'kyle' | 'cledyNOTE' | 'craignote':\n"
+        "\t\t\t\t\t// These chart note types suppress sing animations in their source Lua scripts.\n"
         "\t\t\t\t\tnoAnimation = true;\n"
+        "\t\t\t\t\tif (mustPress) ignoreNote = false;\n"
         + marker
     )
     if "// The source mod marks Kyle notes" not in source:
