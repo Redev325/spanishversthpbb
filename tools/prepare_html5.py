@@ -118,7 +118,7 @@ class South extends BaseStage
 
         // Separate Craig stage prop controlled by the chart's "craig s.alpha" events.
         var craigStage = addAnimated("craig s", "characters/craig", 1700, 490,
-            0.9, 0.9, "oh", 16, true);
+            0.9, 0.9, "idle", 16, true);
         craigStage.alpha = 0;
 
         anim1 = addAnimated("anim1", "anim1", -30, 230, 1.1, 1.1, "anim", 24, false, true);
