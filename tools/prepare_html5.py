@@ -396,7 +396,7 @@ def validate_character_asset(shared: Path, character_id: str) -> list[str]:
         raise RuntimeError(f"Character '{character_id}' has no image field in {character_file}.")
     image_id = image_id.removesuffix(".png")
     image_root = shared / "images"
-    required = [character_file.relative_to(shared.parent).as_posix()]
+    required = [character_file.relative_to(shared.parent.parent).as_posix()]
 
     animation_json = ensure_exact_case_file(image_root, Path(image_id) / "Animation.json")
     if animation_json is not None:
@@ -406,8 +406,8 @@ def validate_character_asset(shared: Path, character_id: str) -> list[str]:
             raise FileNotFoundError(
                 f"Animate character '{character_id}' has Animation.json but no spritemap*.png."
             )
-        required.append(animation_json.relative_to(shared.parent).as_posix())
-        required.extend(path.relative_to(shared.parent).as_posix() for path in sprite_maps)
+        required.append(animation_json.relative_to(shared.parent.parent).as_posix())
+        required.extend(path.relative_to(shared.parent.parent).as_posix() for path in sprite_maps)
         return required
 
     image_file = ensure_exact_case_file(image_root, Path(f"{image_id}.png"))
@@ -425,8 +425,8 @@ def validate_character_asset(shared: Path, character_id: str) -> list[str]:
             f"Chart character '{character_id}' has images/{image_id}.png but no XML/TXT/JSON atlas descriptor."
         )
     required.extend([
-        image_file.relative_to(shared.parent).as_posix(),
-        atlas_file.relative_to(shared.parent).as_posix(),
+        image_file.relative_to(shared.parent.parent).as_posix(),
+        atlas_file.relative_to(shared.parent.parent).as_posix(),
     ])
     return required
 
@@ -441,7 +441,7 @@ def validate_south_stage_assets(shared: Path) -> list[str]:
         path = ensure_exact_case_file(image_root, Path(f"{image}.png"))
         if path is None:
             raise FileNotFoundError(f"South stage is missing images/{image}.png.")
-        required.append(path.relative_to(shared.parent).as_posix())
+        required.append(path.relative_to(shared.parent.parent).as_posix())
     for image in animated_images:
         png = ensure_exact_case_file(image_root, Path(f"{image}.png"))
         xml = ensure_exact_case_file(image_root, Path(f"{image}.xml"))
@@ -449,8 +449,8 @@ def validate_south_stage_assets(shared: Path) -> list[str]:
             missing = f"images/{image}.png" if png is None else f"images/{image}.xml"
             raise FileNotFoundError(f"South stage animation is missing {missing}.")
         required.extend([
-            png.relative_to(shared.parent).as_posix(),
-            xml.relative_to(shared.parent).as_posix(),
+            png.relative_to(shared.parent.parent).as_posix(),
+            xml.relative_to(shared.parent.parent).as_posix(),
         ])
     return required
 
@@ -1154,6 +1154,66 @@ def prepare(engine: Path, mod: Path) -> dict[str, object]:
             "refusing to omit source video files: " + ", ".join(unsupported_videos)
         )
 
+    # Validate all initial and event-switched chart characters.
+    active_characters = sorted(chart_character_ids(song_data))
+    active_character_assets: list[str] = []
+    for character_id in active_characters:
+        active_character_assets.extend(validate_character_asset(shared, character_id))
+
+    # Prune only unused character definitions whose image/atlas is missing.
+    removed_unused_characters: list[str] = []
+    active_character_set = set(active_characters)
+    for definition_file in sorted((shared / "characters").glob("*.json")):
+        if definition_file.stem in active_character_set:
+            continue
+        try:
+            definition = json.loads(definition_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            definition = None
+        image_id = definition.get("image") if isinstance(definition, dict) else None
+        valid_image = False
+        if isinstance(image_id, str) and image_id:
+            image_id = image_id.removesuffix(".png")
+            image_png = shared / "images" / f"{image_id}.png"
+            atlas_files = [
+                shared / "images" / f"{image_id}.xml",
+                shared / "images" / f"{image_id}.txt",
+                shared / "images" / f"{image_id}.json",
+            ]
+            animate_folder = shared / "images" / image_id
+            animate_ok = (animate_folder / "Animation.json").is_file() and any(animate_folder.glob("spritemap*.png"))
+            valid_image = (image_png.is_file() and any(path.is_file() for path in atlas_files)) or animate_ok
+        if not valid_image:
+            definition_file.unlink()
+            removed_unused_characters.append(definition_file.stem)
+
+    south_stage_assets = validate_south_stage_assets(shared)
+
+    # Report and block source media formats that this HTML5 build cannot load.
+    unsupported_audio = []
+    for audio_root in (mod / "sounds", mod / "songs" / SONG):
+        if audio_root.is_dir():
+            unsupported_audio.extend(
+                path.relative_to(mod).as_posix()
+                for path in audio_root.rglob("*")
+                if path.is_file() and path.suffix.lower() in {".wav", ".m4a", ".aac", ".flac", ".wma"}
+            )
+    if unsupported_audio:
+        raise RuntimeError(
+            "HTML5 audio supports MP3/OGG only; unsupported source files: "
+            + ", ".join(unsupported_audio)
+        )
+
+    video_root = mod / "videos"
+    unsupported_videos = sorted(
+        path.relative_to(mod).as_posix() for path in video_root.rglob("*") if path.is_file()
+    ) if video_root.is_dir() else []
+    if unsupported_videos:
+        raise RuntimeError(
+            "This pinned Psych Engine HTML5 target has no enabled video backend; "
+            "refusing to silently omit source video files: " + ", ".join(unsupported_videos)
+        )
+
     patch_html5_platform_features(engine)
     patch_html5_ogg_fallback(engine)
     patch_html5_animate_io(engine)
@@ -1199,6 +1259,23 @@ def prepare(engine: Path, mod: Path) -> dict[str, object]:
         "noteTypes": dict(note_counts),
         "embeddedSongAudioFiles": song_count,
         "embeddedSoundFiles": sound_count,
+        "embeddedStageFiles": stage_file_count,
+        "embeddedShaderFiles": shader_file_count,
+        "activeCharacters": active_characters,
+        "activeCharacterAssetFiles": sorted(set(active_character_assets)),
+        "southStageAssetFiles": sorted(set(south_stage_assets)),
+        "removedUnusedBrokenCharacterDefinitions": removed_unused_characters,
+        "assetManifestFiles": collect_asset_paths(engine),
+        "assetInventory": {
+            "sharedImages": sum(1 for path in (shared / "images").rglob("*") if path.is_file()),
+            "characterDefinitions": sum(1 for path in (shared / "characters").rglob("*.json") if path.is_file()),
+            "stageFiles": sum(1 for path in stages_destination.rglob("*") if path.is_file()),
+            "songDataFiles": sum(1 for path in (shared / "data" / SONG).rglob("*") if path.is_file()),
+            "shaderFiles": sum(1 for path in (shared / "shaders").rglob("*") if path.is_file()) if (shared / "shaders").is_dir() else 0,
+            "copiedSoundFiles": sound_count,
+            "copiedSongAudioFiles": song_count,
+        },
+        "unsupportedVideoFiles": unsupported_videos,
         "embeddedStageFiles": stage_file_count,
         "embeddedShaderFiles": shader_file_count,
         "activeCharacters": active_characters,
