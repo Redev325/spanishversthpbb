@@ -105,6 +105,14 @@ jobs:
           cp -a "$WEB_DIR/." _site/
           cp "$RUNNER_TEMP/html5-build-report.json" _site/BUILD-REPORT.json
 
+          # Verify every asset selected by the preparation script made it into
+          # the actual compiled Lime web asset manifests before publishing.
+          python3 tools/verify_html5_assets.py \
+            --web-dir "$WEB_DIR" \
+            --report "$RUNNER_TEMP/html5-build-report.json" \
+            --output "$RUNNER_TEMP/html5-asset-verification.json"
+          cp "$RUNNER_TEMP/html5-asset-verification.json" _site/ASSET-VERIFICATION.json
+
           # Show uncaught browser exceptions on top of the game canvas.
           # This is especially useful for HTML5-only asset/runtime failures,
           # which otherwise leave the player with a silent black screen.
