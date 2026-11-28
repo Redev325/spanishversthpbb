@@ -1593,6 +1593,12 @@ def prepare(engine: Path, mod: Path) -> dict[str, object]:
     song_data = chart_data.get("song", chart_data)
     if not isinstance(song_data, dict):
         raise RuntimeError("Unexpected chart JSON format: the song object is missing.")
+    # The source chart starts with "stan sin", whose character definition uses
+    # the transparent BFblank image. Use the real Stan sprite from the start so
+    # the opening South-stage silhouette effect has an actual character to tint.
+    # The existing step-465 transition still restores his normal colors.
+    if song_data.get("player1") == "stan sin":
+        song_data["player1"] = "stan"
     # The archive contains Inst.ogg but no Voices.ogg.
     song_data["needsVoices"] = False
     song_data["stage"] = "south"
