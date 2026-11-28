@@ -189,6 +189,16 @@ class South extends BaseStage
         }
     }
 
+    // The source acamera_target.lua calls cameraSetTarget on every frame
+    // while bf/dad/gf is selected. BaseStage objects are not PlayState members,
+    // so PlayState's normal member update does not update this stage for us.
+    override function update(elapsed:Float):Void
+    {
+        super.update(elapsed);
+        if (forcedCameraTarget.length > 0)
+            focusCameraTarget(forcedCameraTarget);
+    }
+
     override function sectionHit():Void
     {
         if (camFollow == null || PlayState.instance == null || PlayState.SONG == null
@@ -287,23 +297,27 @@ class South extends BaseStage
             case "acamera_target":
                 var target = value1 == null ? "" : value1.toLowerCase().trim();
                 var requestedSpeed = Std.parseFloat(value2);
+                // The original Lua event writes cameraSpeed directly. The chart
+                // deliberately uses 1000 for instant transitions as well as
+                // fractional values for slower tracking.
                 if (PlayState.instance != null && !Math.isNaN(requestedSpeed)
-                    && requestedSpeed > 0 && requestedSpeed <= 10)
+                    && requestedSpeed > 0)
                     PlayState.instance.cameraSpeed = requestedSpeed;
 
+                // "sh" returns control to normal section-based camera movement.
+                // Do not keep following the previous character after this event.
+                forcedCameraTarget = "";
                 switch (target)
                 {
                     case "bf" | "boyfriend":
                         forcedCameraTarget = "bf";
-                        focusCameraTarget(forcedCameraTarget);
                     case "dad" | "opponent":
                         forcedCameraTarget = "dad";
-                        focusCameraTarget(forcedCameraTarget);
                     case "gf" | "girlfriend":
                         forcedCameraTarget = "gf";
-                        focusCameraTarget(forcedCameraTarget);
-                    // Non-character targets intentionally leave the current target unchanged.
                 }
+                if (forcedCameraTarget.length > 0)
+                    focusCameraTarget(forcedCameraTarget);
             case "aCamaraZoom" | "aCamaraZoom1" | "aCamaraZoom3":
                 if (!Math.isNaN(n1) && n1 > 0 && n1 <= 4)
                 {
@@ -1082,6 +1096,58 @@ def patch_html5_note_type_config(engine: Path) -> None:
             raise RuntimeError("Cannot locate the unique CoolUtil.listFromString implementation.")
         cool_file.write_text(cool.replace(old_list, new_list, 1), encoding="utf-8")
 
+def patch_html5_character_swap_visibility(engine: Path) -> None:
+    """Make cached chart characters visible whenever a Change Character event selects them."""
+    play_file = engine / "source" / "states" / "PlayState.hx"
+    source = play_file.read_text(encoding="utf-8")
+    swaps = (
+        (
+            "boyfriend",
+            """var lastAlpha:Float = boyfriend.alpha;
+							boyfriend.alpha = 0.00001;
+							boyfriend = boyfriendMap.get(value2);
+							boyfriend.alpha = lastAlpha;""",
+            """var lastAlpha:Float = boyfriend.alpha;
+							boyfriend.alpha = 0;
+							boyfriend.visible = false;
+							boyfriend = boyfriendMap.get(value2);
+							boyfriend.visible = true;
+							boyfriend.alpha = lastAlpha;""",
+        ),
+        (
+            "dad",
+            """var lastAlpha:Float = dad.alpha;
+							dad.alpha = 0.00001;
+							dad = dadMap.get(value2);""",
+            """var lastAlpha:Float = dad.alpha;
+							dad.alpha = 0;
+							dad.visible = false;
+							dad = dadMap.get(value2);
+							dad.visible = true;""",
+        ),
+        (
+            "gf",
+            """var lastAlpha:Float = gf.alpha;
+								gf.alpha = 0.00001;
+								gf = gfMap.get(value2);
+								gf.alpha = lastAlpha;""",
+            """var lastAlpha:Float = gf.alpha;
+								gf.alpha = 0;
+								gf.visible = false;
+								gf = gfMap.get(value2);
+								gf.visible = true;
+								gf.alpha = lastAlpha;""",
+        ),
+    )
+    for name, old, new in swaps:
+        if new in source:
+            continue
+        if source.count(old) != 1:
+            raise RuntimeError(f"Cannot uniquely locate the {name} Change Character swap block.")
+        source = source.replace(old, new, 1)
+    play_file.write_text(source, encoding="utf-8")
+
+
 def patch_note_types(engine: Path) -> None:
     note_file = engine / "source" / "objects" / "Note.hx"
     source = note_file.read_text(encoding="utf-8")
@@ -1328,6 +1394,7 @@ def prepare(engine: Path, mod: Path) -> dict[str, object]:
     patch_html5_menu_guards(engine)
     patch_html5_menu_artwork(engine)
     patch_html5_note_type_config(engine)
+    patch_html5_character_swap_visibility(engine)
     patch_note_types(engine)
     patch_stage_registration(engine)
     stage_file = engine / "source" / "states" / "stages" / "South.hx"
