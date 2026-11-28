@@ -332,6 +332,146 @@ def copy_audio_folder(source: Path, destination: Path) -> int:
     return count
 
 
+def find_case_insensitive_file(root: Path, relative: Path) -> Path | None:
+    """Find an asset by path while respecting the build's case-sensitive filesystem."""
+    current = root
+    for part in relative.parts:
+        if not current.is_dir():
+            return None
+        match = next((item for item in current.iterdir() if item.name.casefold() == part.casefold()), None)
+        if match is None:
+            return None
+        current = match
+    return current if current.is_file() else None
+
+
+def ensure_exact_case_file(root: Path, relative: Path) -> Path | None:
+    """Create an exact-case alias if a referenced source file differs only by case."""
+    target = root / relative
+    if target.is_file():
+        return target
+    source = find_case_insensitive_file(root, relative)
+    if source is None:
+        return None
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if source.resolve() != target.resolve():
+        shutil.copy2(source, target)
+    return target
+
+
+def chart_character_ids(song_data: dict[str, object]) -> set[str]:
+    """Collect initial and event-switched character IDs from the playable chart."""
+    result = {
+        str(song_data.get(key))
+        for key in ("player1", "player2", "gfVersion")
+        if isinstance(song_data.get(key), str) and song_data.get(key)
+    }
+    for event_group in song_data.get("events", []):
+        if not isinstance(event_group, list) or len(event_group) < 2 or not isinstance(event_group[1], list):
+            continue
+        for event in event_group[1]:
+            if (isinstance(event, list) and len(event) > 2
+                    and str(event[0]).strip().lower() == "change character"
+                    and isinstance(event[2], str) and event[2]):
+                result.add(event[2])
+    return result
+
+
+def validate_character_asset(shared: Path, character_id: str) -> list[str]:
+    """Validate a chart-used character definition, texture, and atlas descriptor."""
+    character_file = ensure_exact_case_file(shared, Path("characters") / f"{character_id}.json")
+    if character_file is None:
+        raise FileNotFoundError(
+            f"Chart uses character '{character_id}', but characters/{character_id}.json is missing."
+        )
+    try:
+        definition = json.loads(character_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Cannot read character definition {character_file}: {exc}") from exc
+
+    image_id = definition.get("image") if isinstance(definition, dict) else None
+    if not isinstance(image_id, str) or not image_id:
+        raise RuntimeError(f"Character '{character_id}' has no image field in {character_file}.")
+    image_id = image_id.removesuffix(".png")
+    image_root = shared / "images"
+    required = [character_file.relative_to(shared.parent).as_posix()]
+
+    animation_json = ensure_exact_case_file(image_root, Path(image_id) / "Animation.json")
+    if animation_json is not None:
+        animation_folder = image_root / image_id
+        sprite_maps = sorted(animation_folder.glob("spritemap*.png"))
+        if not sprite_maps:
+            raise FileNotFoundError(
+                f"Animate character '{character_id}' has Animation.json but no spritemap*.png."
+            )
+        required.append(animation_json.relative_to(shared.parent).as_posix())
+        required.extend(path.relative_to(shared.parent).as_posix() for path in sprite_maps)
+        return required
+
+    image_file = ensure_exact_case_file(image_root, Path(f"{image_id}.png"))
+    if image_file is None:
+        raise FileNotFoundError(
+            f"Chart character '{character_id}' refers to missing image images/{image_id}.png."
+        )
+    atlas_file = None
+    for extension in (".xml", ".txt", ".json"):
+        atlas_file = ensure_exact_case_file(image_root, Path(f"{image_id}{extension}"))
+        if atlas_file is not None:
+            break
+    if atlas_file is None:
+        raise FileNotFoundError(
+            f"Chart character '{character_id}' has images/{image_id}.png but no XML/TXT/JSON atlas descriptor."
+        )
+    required.extend([
+        image_file.relative_to(shared.parent).as_posix(),
+        atlas_file.relative_to(shared.parent).as_posix(),
+    ])
+    return required
+
+
+def validate_south_stage_assets(shared: Path) -> list[str]:
+    """Check every PNG and Sparrow XML directly loaded by the native South stage."""
+    static_images = ("white", "Vignette", "thefunnyeffect", "black", "blackbar")
+    animated_images = ("bg", "bg2", "bg3", "bg4", "kyle", "kyle s", "anim1", "anim2", "anim3", "anim4")
+    required: list[str] = []
+    image_root = shared / "images"
+    for image in static_images:
+        path = ensure_exact_case_file(image_root, Path(f"{image}.png"))
+        if path is None:
+            raise FileNotFoundError(f"South stage is missing images/{image}.png.")
+        required.append(path.relative_to(shared.parent).as_posix())
+    for image in animated_images:
+        png = ensure_exact_case_file(image_root, Path(f"{image}.png"))
+        xml = ensure_exact_case_file(image_root, Path(f"{image}.xml"))
+        if png is None or xml is None:
+            missing = f"images/{image}.png" if png is None else f"images/{image}.xml"
+            raise FileNotFoundError(f"South stage animation is missing {missing}.")
+        required.extend([
+            png.relative_to(shared.parent).as_posix(),
+            xml.relative_to(shared.parent).as_posix(),
+        ])
+    return required
+
+
+def collect_asset_paths(engine: Path) -> dict[str, list[str]]:
+    """List files expected in the compiled default and songs asset manifests."""
+    roots = {
+        "default": (engine / "assets" / "shared", engine / "assets" / "fonts"),
+        "songs": (engine / "assets" / "songs",),
+    }
+    result: dict[str, list[str]] = {}
+    for manifest_name, folders in roots.items():
+        paths: list[str] = []
+        for folder in folders:
+            if folder.is_dir():
+                paths.extend(
+                    path.relative_to(engine).as_posix()
+                    for path in folder.rglob("*") if path.is_file()
+                )
+        result[manifest_name] = sorted(set(paths))
+    return result
+
+
 def patch_html5_platform_features(engine: Path) -> None:
     """Remove desktop-only Discord RPC from the JavaScript target."""
     project_file = engine / "Project.xml"
