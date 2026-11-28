@@ -1096,6 +1096,19 @@ def patch_html5_note_type_config(engine: Path) -> None:
             raise RuntimeError("Cannot locate the unique CoolUtil.listFromString implementation.")
         cool_file.write_text(cool.replace(old_list, new_list, 1), encoding="utf-8")
 
+def patch_html5_stage_updates(engine: Path) -> None:
+    """Update native BaseStage objects every frame, as the original stage Lua expects."""
+    play_file = engine / "source" / "states" / "PlayState.hx"
+    source = play_file.read_text(encoding="utf-8")
+    marker = "\t\tstagesFunc(function(stage:BaseStage) stage.update(elapsed));"
+    if marker not in source:
+        anchor = "\t\tsuper.update(elapsed);"
+        if source.count(anchor) != 1:
+            raise RuntimeError("Cannot uniquely locate PlayState.update()'s super.update() call.")
+        source = source.replace(anchor, anchor + "\n" + marker, 1)
+        play_file.write_text(source, encoding="utf-8")
+
+
 def patch_html5_character_swap_visibility(engine: Path) -> None:
     """Make cached chart characters visible whenever a Change Character event selects them."""
     play_file = engine / "source" / "states" / "PlayState.hx"
@@ -1395,6 +1408,7 @@ def prepare(engine: Path, mod: Path) -> dict[str, object]:
     patch_html5_menu_artwork(engine)
     patch_html5_note_type_config(engine)
     patch_html5_character_swap_visibility(engine)
+    patch_html5_stage_updates(engine)
     patch_note_types(engine)
     patch_stage_registration(engine)
     stage_file = engine / "source" / "states" / "stages" / "South.hx"
