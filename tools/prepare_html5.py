@@ -940,6 +940,14 @@ def prepare(engine: Path, mod: Path) -> dict[str, object]:
     song_data["stage"] = "south"
     chart_file.write_text(json.dumps(chart_data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
+    # Story Mode can request the unsuffixed chart name even when the LC week
+    # advertises Hard as its only difficulty. Keep the real -hard chart and
+    # provide the exact base-name alias requested by the HTML5 runtime.
+    fallback_chart_file = chart_file.with_name(f"{SONG}.json")
+    shutil.copy2(chart_file, fallback_chart_file)
+    if json.loads(fallback_chart_file.read_text(encoding="utf-8")) != chart_data:
+        raise RuntimeError(f"Chart fallback did not match the Hard chart: {fallback_chart_file}")
+
     patch_html5_platform_features(engine)
     patch_html5_ogg_fallback(engine)
     patch_html5_animate_io(engine)
@@ -972,6 +980,7 @@ def prepare(engine: Path, mod: Path) -> dict[str, object]:
         "song": SONG,
         "week": WEEK,
         "chart": CHART,
+        "chartFallback": f"data/{SONG}/{SONG}.json",
         "menuModes": {"storyMode": True, "freeplay": True},
         "weekVisible": {"storyMode": not week_data["hideStoryMode"], "freeplay": not week_data["hideFreeplay"]},
         "availableDifficulties": ["Hard"],
