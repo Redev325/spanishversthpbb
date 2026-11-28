@@ -962,7 +962,7 @@ def patch_html5_note_type_config(engine: Path) -> None:
 \t\t// HTML5 note-type missing-config guard
 \t\t// A chart may reference a note type with no optional property file.
 \t\t// Return immediately: CoolUtil.listFromString must never receive null.
-\t\tif(name == null || name.length == 0 || str == null || !str.contains(':') || !str.contains('='))
+\t\tif(name == null || name.length == 0 || str == null || (!str.contains(':') && !str.contains('=')))
 \t\t{
 \t\t\tnoteTypesData.set(name, null);
 \t\t\treturn null;
