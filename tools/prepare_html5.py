@@ -146,15 +146,14 @@ class South extends BaseStage
         switch (curStep)
         {
             case 2:
-                if (boyfriend != null) boyfriend.color = FlxColor.BLACK;
-                if (dad != null) dad.color = FlxColor.BLACK;
-                if (gf != null) gf.color = FlxColor.BLACK;
+                setSilhouette(true, 0);
             case 5:
                 if (gf != null) gf.alpha = 0;
                 if (kyleSprite != null) kyleSprite.alpha = 0;
                 if (kyleAltSprite != null) kyleAltSprite.alpha = 0;
             case 465:
-                if (boyfriend != null) boyfriend.color = FlxColor.WHITE;
+                if (PlayState.instance != null) PlayState.instance.setSouthBoyfriendSilhouette(false, 0);
+                else if (boyfriend != null) boyfriend.color = FlxColor.WHITE;
             case 472:
                 if (kyleSprite != null) kyleSprite.alpha = 1;
             case 1115:
@@ -247,9 +246,17 @@ class South extends BaseStage
     function setSilhouette(enabled:Bool, duration:Float):Void
     {
         var target = enabled ? FlxColor.BLACK : FlxColor.WHITE;
-        if (boyfriend != null) tweenCharacterColor(boyfriend, target, duration);
-        if (dad != null) tweenCharacterColor(dad, target, duration);
-        if (gf != null) tweenCharacterColor(gf, target, duration);
+        if (PlayState.instance != null)
+            PlayState.instance.setSouthSilhouette(enabled, duration);
+        else
+        {
+            if (boyfriend != null) tweenCharacterColor(boyfriend, target, duration);
+            if (dad != null) tweenCharacterColor(dad, target, duration);
+            if (gf != null) tweenCharacterColor(gf, target, duration);
+        }
+        // These are the separate Kyle sprites drawn directly by the South stage.
+        if (kyleSprite != null) tweenCharacterColor(kyleSprite, target, duration);
+        if (kyleAltSprite != null) tweenCharacterColor(kyleAltSprite, target, duration);
     }
 
     function tweenCharacterColor(character:FlxSprite, target:FlxColor, duration:Float):Void
@@ -1129,10 +1136,68 @@ def patch_html5_south_extra_characters(engine: Path) -> None:
     class_marker = "class PlayState extends MusicBeatState\n{"
     fields = """class PlayState extends MusicBeatState
 {
+\tvar southBoyfriendSilhouetteActive:Bool = false;
+\tvar southDadSilhouetteActive:Bool = false;
+\tvar southGfSilhouetteActive:Bool = false;
+\tvar southKyleSilhouetteActive:Bool = false;
 \tvar southExtraKyle:Character;
 \tvar southExtraKyleCorrupted:Character;
 \tvar southExtraCraig:Character;
 \tvar southExtraCledy:Character;
+
+\tfunction tintSouthSilhouetteCharacter(character:Character, enabled:Bool, duration:Float):Void
+\t{
+\t\tif (character == null) return;
+\t\tvar target:FlxColor = enabled ? FlxColor.BLACK : FlxColor.WHITE;
+\t\tFlxTween.cancelTweensOf(character);
+\t\tif (duration <= 0) character.color = target;
+\t\telse FlxTween.color(character, duration, character.color, target, {ease: FlxEase.linear});
+\t}
+
+\tfunction tintSouthSilhouetteMap(characters:Map<String, Character>, enabled:Bool, duration:Float):Void
+\t{
+\t\tif (characters == null) return;
+\t\tfor (characterName in characters.keys())
+\t\t\ttintSouthSilhouetteCharacter(characters.get(characterName), enabled, duration);
+\t}
+
+\tfunction applySouthSilhouetteState():Void
+\t{
+\t\tif (curStage != "south") return;
+\t\ttintSouthSilhouetteMap(boyfriendMap, southBoyfriendSilhouetteActive, 0);
+\t\ttintSouthSilhouetteMap(dadMap, southDadSilhouetteActive, 0);
+\t\ttintSouthSilhouetteMap(gfMap, southGfSilhouetteActive, 0);
+\t\ttintSouthSilhouetteCharacter(boyfriend, southBoyfriendSilhouetteActive, 0);
+\t\ttintSouthSilhouetteCharacter(dad, southDadSilhouetteActive, 0);
+\t\ttintSouthSilhouetteCharacter(gf, southGfSilhouetteActive, 0);
+\t\ttintSouthSilhouetteCharacter(southExtraKyle, southKyleSilhouetteActive, 0);
+\t\ttintSouthSilhouetteCharacter(southExtraKyleCorrupted, southKyleSilhouetteActive, 0);
+\t}
+
+\tpublic function setSouthSilhouette(enabled:Bool, duration:Float):Void
+\t{
+\t\tif (curStage != "south") return;
+\t\tsouthBoyfriendSilhouetteActive = enabled;
+\t\tsouthDadSilhouetteActive = enabled;
+\t\tsouthGfSilhouetteActive = enabled;
+\t\tsouthKyleSilhouetteActive = enabled;
+\t\ttintSouthSilhouetteMap(boyfriendMap, enabled, duration);
+\t\ttintSouthSilhouetteMap(dadMap, enabled, duration);
+\t\ttintSouthSilhouetteMap(gfMap, enabled, duration);
+\t\ttintSouthSilhouetteCharacter(boyfriend, enabled, duration);
+\t\ttintSouthSilhouetteCharacter(dad, enabled, duration);
+\t\ttintSouthSilhouetteCharacter(gf, enabled, duration);
+\t\ttintSouthSilhouetteCharacter(southExtraKyle, enabled, duration);
+\t\ttintSouthSilhouetteCharacter(southExtraKyleCorrupted, enabled, duration);
+\t}
+
+\tpublic function setSouthBoyfriendSilhouette(enabled:Bool, duration:Float):Void
+\t{
+\t\tif (curStage != "south") return;
+\t\tsouthBoyfriendSilhouetteActive = enabled;
+\t\ttintSouthSilhouetteMap(boyfriendMap, enabled, duration);
+\t\ttintSouthSilhouetteCharacter(boyfriend, enabled, duration);
+\t}
 
 \tfunction setSouthExtraCharacterFps(character:Character, fps:Int):Void
 \t{
@@ -1311,6 +1376,24 @@ def patch_html5_south_extra_characters(engine: Path) -> None:
             raise RuntimeError("Cannot locate goodNoteHit() note animation block.")
         abs_pos = good_func_start + good_body.index(good_marker)
         source = source[:abs_pos] + "\t\tanimateSouthExtraCharacterForNote(note);\n" + source[abs_pos:]
+
+    change_event_start = source.find("case 'Change Character':")
+    if change_event_start < 0:
+        raise RuntimeError("Cannot locate Change Character event for South silhouette persistence.")
+    change_event_end = source.find("case 'Change Scroll Speed':", change_event_start)
+    if change_event_end < 0:
+        raise RuntimeError("Cannot locate end of Change Character event.")
+    change_event = source[change_event_start:change_event_end]
+    reload_line = "\t\t\t\treloadHealthBarColors();"
+    if "applySouthSilhouetteState();" not in change_event:
+        if change_event.count(reload_line) != 1:
+            raise RuntimeError("Cannot uniquely locate Change Character health-bar refresh.")
+        change_event = change_event.replace(
+            reload_line,
+            reload_line + "\n\t\t\t\tif (curStage == 'south') applySouthSilhouetteState();",
+            1,
+        )
+        source = source[:change_event_start] + change_event + source[change_event_end:]
 
     play_file.write_text(source, encoding="utf-8")
 
