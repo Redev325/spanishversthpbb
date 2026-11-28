@@ -116,11 +116,6 @@ class South extends BaseStage
         if (kyleAltAnim != null) kyleAltAnim.frameRate = 17;
         kyleAltSprite.animation.addByPrefix("anim1", "anim", 24, false);
 
-        // Separate Craig stage prop controlled by the chart's "craig s.alpha" events.
-        var craigStage = addAnimated("craig s", "characters/craig", 1700, 490,
-            0.9, 0.9, "idle", 16, true);
-        craigStage.alpha = 0;
-
         anim1 = addAnimated("anim1", "anim1", -30, 230, 1.1, 1.1, "anim", 24, false, true);
         anim1.alpha = 0;
         anim1.animation.addByPrefix("idle anim", "idle anim", 17, true);
@@ -159,7 +154,8 @@ class South extends BaseStage
                     PlayState.instance.setSouthExtraCharacterAlpha("kyle c", 0);
                     PlayState.instance.setSouthExtraCharacterAlpha("cledy s", 0);
                 }
-                fadeSprite("craig s", 0, 0);
+                if (PlayState.instance != null)
+                    PlayState.instance.setSouthExtraCharacterAlpha("craig s", 0);
             case 465:
                 if (PlayState.instance != null) PlayState.instance.setSouthBoyfriendSilhouette(false, 0);
                 else if (boyfriend != null) boyfriend.color = FlxColor.WHITE;
@@ -1286,6 +1282,7 @@ def patch_html5_south_extra_characters(engine: Path) -> None:
 \t\t\tcase "kyle1": actor = southExtraKyle;
 \t\t\tcase "kyle c": actor = southExtraKyleCorrupted;
 \t\t\tcase "cledy s": actor = southExtraCledy;
+\t\t\tcase "craig s": actor = southExtraCraig;
 \t\t}
 \t\tif (actor == null) return false;
 \t\tif (target < 0) target = 0;
