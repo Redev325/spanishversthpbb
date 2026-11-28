@@ -319,15 +319,17 @@ def ignore_duplicate_nested_images(directory: str, names: list[str]) -> set[str]
 
 
 def copy_audio_folder(source: Path, destination: Path) -> int:
-    """Copy original browser-decodable MP3/OGG audio without re-encoding."""
+    """Recursively copy browser-decodable MP3/OGG audio, preserving subfolders."""
     if not source.is_dir():
         return 0
     destination.mkdir(parents=True, exist_ok=True)
     count = 0
-    for audio in sorted(source.iterdir()):
+    for audio in sorted(source.rglob("*")):
         if not audio.is_file() or audio.suffix.lower() not in {".ogg", ".mp3"}:
             continue
-        shutil.copy2(audio, destination / audio.name)
+        target = destination / audio.relative_to(source)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(audio, target)
         count += 1
     return count
 
@@ -971,7 +973,7 @@ def prepare(engine: Path, mod: Path) -> dict[str, object]:
     shared.mkdir(parents=True, exist_ok=True)
 
     # Embed mod resources into asset folders already included by Project.xml.
-    copy_tree(mod / "images", shared / "images", ignore_duplicate_nested_images)
+    copy_tree(mod / "images", shared / "images")
 
     # The custom artwork is committed at the repository root. Copy it after the
     # mod package so these four user-supplied menu images are the active versions.
@@ -992,8 +994,10 @@ def prepare(engine: Path, mod: Path) -> dict[str, object]:
 
     stages_destination = shared / "stages"
     stages_destination.mkdir(parents=True, exist_ok=True)
-    for path in (mod / "stages").glob("*.json"):
-        shutil.copy2(path, stages_destination / path.name)
+    stage_file_count = copy_tree(mod / "stages", stages_destination)
+
+    # Shader source files are TEXT assets read from the shared library.
+    shader_file_count = copy_tree(mod / "shaders", shared / "shaders")
 
     weeks_destination = shared / "weeks"
     weeks_destination.mkdir(parents=True, exist_ok=True)
