@@ -261,7 +261,8 @@ class South extends BaseStage
 
     function tweenCharacterColor(character:FlxSprite, target:FlxColor, duration:Float):Void
     {
-        FlxTween.cancelTweensOf(character);
+        // Cancel only a previous color tween; keep movement and alpha tweens intact.
+        FlxTween.cancelTweensOf(character, ["color"]);
         if (duration <= 0) character.color = target;
         else FlxTween.color(character, duration, character.color, target, {ease: FlxEase.linear});
     }
@@ -1149,7 +1150,7 @@ def patch_html5_south_extra_characters(engine: Path) -> None:
 \t{
 \t\tif (character == null) return;
 \t\tvar target:FlxColor = enabled ? FlxColor.BLACK : FlxColor.WHITE;
-\t\tFlxTween.cancelTweensOf(character);
+\t\tFlxTween.cancelTweensOf(character, ["color"]);
 \t\tif (duration <= 0) character.color = target;
 \t\telse FlxTween.color(character, duration, character.color, target, {ease: FlxEase.linear});
 \t}
