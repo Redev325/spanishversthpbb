@@ -1145,8 +1145,11 @@ def prepare(engine: Path, mod: Path) -> dict[str, object]:
         )
 
     video_root = mod / "videos"
+    video_extensions = {".mp4", ".webm", ".mov", ".avi", ".mkv", ".m4v", ".ogv"}
     unsupported_videos = sorted(
-        path.relative_to(mod).as_posix() for path in video_root.rglob("*") if path.is_file()
+        path.relative_to(mod).as_posix()
+        for path in video_root.rglob("*")
+        if path.is_file() and path.suffix.lower() in video_extensions
     ) if video_root.is_dir() else []
     if unsupported_videos:
         raise RuntimeError(
