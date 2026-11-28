@@ -361,6 +361,18 @@ def ensure_exact_case_file(root: Path, relative: Path) -> Path | None:
     return target
 
 
+def chart_note_type_names(song_data: dict[str, object]) -> set[str]:
+    """Collect chart note-type labels so their optional config paths are embedded."""
+    result: set[str] = set()
+    for section in song_data.get("notes", []):
+        if not isinstance(section, dict):
+            continue
+        for note in section.get("sectionNotes", []):
+            if isinstance(note, list) and len(note) > 3 and isinstance(note[3], str) and note[3].strip():
+                result.add(note[3].strip())
+    return result
+
+
 def chart_character_ids(song_data: dict[str, object]) -> set[str]:
     """Collect initial and event-switched character IDs from the playable chart."""
     result = {
@@ -939,6 +951,35 @@ def patch_html5_menu_artwork(engine: Path) -> None:
     story_file.write_text(story, encoding="utf-8")
 
 
+def patch_html5_note_type_config(engine: Path) -> None:
+    """Return safely when a chart note type has no optional config file."""
+    config_file = engine / "source" / "backend" / "NoteTypesConfig.hx"
+    source = config_file.read_text(encoding="utf-8")
+    marker = "// HTML5 note-type missing-config guard"
+    if marker in source:
+        return
+
+    old = """		var str:String = Paths.getTextFromFile('custom_notetypes/$name.txt');
+		if(str == null || !str.contains(':') || !str.contains('=')) noteTypesData.set(name, null);
+
+		var parsed:Array<NoteTypeProperty> = [];
+		var lines:Array<String> = CoolUtil.listFromString(str);"""
+    new = """		var str:String = Paths.getTextFromFile('custom_notetypes/$name.txt');
+		// HTML5 note-type missing-config guard
+		// Note-type property files are optional; do not trim a null or empty string.
+		if(str == null || (!str.contains(':') && !str.contains('=')))
+		{
+			noteTypesData.set(name, null);
+			return null;
+		}
+
+		var parsed:Array<NoteTypeProperty> = [];
+		var lines:Array<String> = CoolUtil.listFromString(str);"""
+    if source.count(old) != 1:
+        raise RuntimeError("Cannot locate the unique NoteTypesConfig.loadNoteTypeData parser.")
+    config_file.write_text(source.replace(old, new, 1), encoding="utf-8")
+
+
 def patch_note_types(engine: Path) -> None:
     note_file = engine / "source" / "objects" / "Note.hx"
     source = note_file.read_text(encoding="utf-8")
@@ -991,6 +1032,7 @@ def prepare(engine: Path, mod: Path) -> dict[str, object]:
         shutil.copy2(source_image, destination)
     copy_tree(mod / "characters", shared / "characters")
     copy_tree(mod / "data" / SONG, shared / "data" / SONG)
+    custom_note_type_count = copy_tree(mod / "custom_notetypes", shared / "custom_notetypes")
 
     stages_destination = shared / "stages"
     stages_destination.mkdir(parents=True, exist_ok=True)
@@ -1082,6 +1124,24 @@ def prepare(engine: Path, mod: Path) -> dict[str, object]:
     # The archive contains Inst.ogg but no Voices.ogg.
     song_data["needsVoices"] = False
     song_data["stage"] = "south"
+
+    # Copy the mod configs and create empty no-op configs for chart note types
+    # without custom properties, so HTML5 never loads a missing TEXT asset.
+    used_note_types = sorted(chart_note_type_names(song_data))
+    custom_note_type_dir = shared / "custom_notetypes"
+    custom_note_type_dir.mkdir(parents=True, exist_ok=True)
+    generated_empty_note_type_configs: list[str] = []
+    note_type_config_files: list[str] = []
+    for note_type in used_note_types:
+        if Path(note_type).name != note_type or "/" in note_type or "\\" in note_type:
+            raise RuntimeError(f"Unsafe chart note-type name: {note_type!r}")
+        config_path = ensure_exact_case_file(custom_note_type_dir, Path(f"{note_type}.txt"))
+        if config_path is None:
+            config_path = custom_note_type_dir / f"{note_type}.txt"
+            config_path.write_text("", encoding="utf-8")
+            generated_empty_note_type_configs.append(note_type)
+        note_type_config_files.append(config_path.relative_to(shared).as_posix())
+
     chart_file.write_text(json.dumps(chart_data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     # Story Mode can request the unsuffixed chart name even when the LC week
@@ -1164,6 +1224,7 @@ def prepare(engine: Path, mod: Path) -> dict[str, object]:
     patch_html5_week_loading(engine)
     patch_html5_menu_guards(engine)
     patch_html5_menu_artwork(engine)
+    patch_html5_note_type_config(engine)
     patch_note_types(engine)
     patch_stage_registration(engine)
     stage_file = engine / "source" / "states" / "stages" / "South.hx"
@@ -1219,6 +1280,10 @@ def prepare(engine: Path, mod: Path) -> dict[str, object]:
             "copiedSongAudioFiles": song_count,
         },
         "unsupportedVideoFiles": unsupported_videos,
+        "usedNoteTypes": used_note_types,
+        "customNoteTypeConfigFiles": note_type_config_files,
+        "generatedEmptyNoteTypeConfigs": generated_empty_note_type_configs,
+        "embeddedCustomNoteTypeFiles": custom_note_type_count + len(generated_empty_note_type_configs),
         "noteTypePort": ["kyle", "GF Sing (native Psych Engine)"],
         "stagePort": "south (initial Haxe recreation; non-core Lua effects remain unported)",
     }
