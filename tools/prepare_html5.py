@@ -1167,9 +1167,58 @@ def patch_html5_south_extra_characters(engine: Path) -> None:
 \t\t\ttintSouthSilhouetteCharacter(characters.get(characterName), enabled, duration);
 \t}
 
+\tfunction enforceSouthRoleVisibility():Void
+\t{
+\t\tif (curStage != "south") return;
+
+\t\t// Each Psych role group must contain exactly one visible actor. The
+\t\t// chart swaps characters repeatedly; hiding only the last pointer can
+\t\t// leave older cached sprites visible after a sequence of swaps.
+\t\tif (boyfriendGroup != null)
+\t\t{
+\t\t\tfor (member in boyfriendGroup.members)
+\t\t\t{
+\t\t\t\tif (member == null) continue;
+\t\t\t\tif (member != boyfriend)
+\t\t\t\t{
+\t\t\t\t\tmember.alpha = 0;
+\t\t\t\t\tmember.visible = false;
+\t\t\t\t}
+\t\t\t\telse member.visible = true;
+\t\t\t}
+\t\t}
+\t\tif (dadGroup != null)
+\t\t{
+\t\t\tfor (member in dadGroup.members)
+\t\t\t{
+\t\t\t\tif (member == null) continue;
+\t\t\t\tif (member != dad)
+\t\t\t\t{
+\t\t\t\t\tmember.alpha = 0;
+\t\t\t\t\tmember.visible = false;
+\t\t\t\t}
+\t\t\t\telse member.visible = true;
+\t\t\t}
+\t\t}
+\t\tif (gfGroup != null)
+\t\t{
+\t\t\tfor (member in gfGroup.members)
+\t\t\t{
+\t\t\t\tif (member == null) continue;
+\t\t\t\tif (member != gf)
+\t\t\t\t{
+\t\t\t\t\tmember.alpha = 0;
+\t\t\t\t\tmember.visible = false;
+\t\t\t\t}
+\t\t\t\telse member.visible = true;
+\t\t\t}
+\t\t}
+\t}
+
 \tfunction applySouthSilhouetteState():Void
 \t{
 \t\tif (curStage != "south") return;
+\t\tenforceSouthRoleVisibility();
 \t\ttintSouthSilhouetteMap(boyfriendMap, southBoyfriendSilhouetteActive, 0);
 \t\ttintSouthSilhouetteMap(dadMap, southDadSilhouetteActive, 0);
 \t\ttintSouthSilhouetteMap(gfMap, southGfSilhouetteActive, 0);
@@ -1183,6 +1232,7 @@ def patch_html5_south_extra_characters(engine: Path) -> None:
 \tpublic function setSouthSilhouette(enabled:Bool, duration:Float):Void
 \t{
 \t\tif (curStage != "south") return;
+\t\tenforceSouthRoleVisibility();
 \t\tsouthBoyfriendSilhouetteActive = enabled;
 \t\tsouthDadSilhouetteActive = enabled;
 \t\tsouthGfSilhouetteActive = enabled;
@@ -1200,6 +1250,7 @@ def patch_html5_south_extra_characters(engine: Path) -> None:
 \tpublic function setSouthBoyfriendSilhouette(enabled:Bool, duration:Float):Void
 \t{
 \t\tif (curStage != "south") return;
+\t\tenforceSouthRoleVisibility();
 \t\tsouthBoyfriendSilhouetteActive = enabled;
 \t\ttintSouthSilhouetteMap(boyfriendMap, enabled, duration);
 \t\ttintSouthSilhouetteCharacter(boyfriend, enabled, duration);
