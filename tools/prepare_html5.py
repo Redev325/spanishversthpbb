@@ -110,10 +110,13 @@ class South extends BaseStage
 
         kyleSprite = addAnimated("kyle", "kyle", 626, 189, 0.9, 0.9, "kenny anim", 25, false);
         kyleSprite.alpha = 1;
+        // The chart uses the generic animation key "anim" for this atlas.
+        kyleSprite.animation.addByPrefix("anim", "kenny anim", 25, false);
         kyleAltSprite = addAnimated("kyle s", "kyle s", 626, 190, 0.9, 0.9, "idle", 17, true);
         kyleAltSprite.alpha = 0;
         var kyleAltAnim = kyleAltSprite.animation.getByName("idle");
         if (kyleAltAnim != null) kyleAltAnim.frameRate = 17;
+        kyleAltSprite.animation.addByPrefix("anim", "anim", 24, false);
         kyleAltSprite.animation.addByPrefix("anim1", "anim", 24, false);
 
         anim1 = addAnimated("anim1", "anim1", -30, 230, 1.1, 1.1, "anim", 24, false, true);
@@ -122,8 +125,10 @@ class South extends BaseStage
         anim2 = addAnimated("anim2", "anim2", 750, 270, 1.3, 1.3, "anim", 24, false, true);
         anim2.alpha = 0;
         anim3 = addAnimated("anim3", "anim3", 0, 0, 1, 1, "anim3", 24, false, true);
+        anim3.animation.addByPrefix("anim", "anim3", 24, false);
         anim3.alpha = 0;
         anim4 = addAnimated("anim4", "anim4", 40, 40, 0.6, 0.6, "anim4 a", 60, false, true);
+        anim4.animation.addByPrefix("anim", "anim4 a", 60, false);
         anim4.alpha = 0;
 
         vignette = addStill("Vignette", "Vignette", -20, 0, true);
@@ -243,9 +248,23 @@ class South extends BaseStage
     {
         var sprite = sprites.get(tag);
         if (sprite == null) return;
-        FlxTween.cancelTweensOf(sprite);
-        if (duration <= 0) sprite.alpha = target;
-        else FlxTween.tween(sprite, {alpha: target}, duration, {ease: FlxEase.linear});
+        if (Math.isNaN(target)) target = 0;
+        if (target < 0) target = 0;
+        if (target > 1) target = 1;
+        if (Math.isNaN(duration) || duration < 0) duration = 0;
+        FlxTween.cancelTweensOf(sprite, ["alpha"]);
+        if (target > 0.01) sprite.visible = true;
+        if (duration <= 0)
+        {
+            sprite.alpha = target;
+            sprite.visible = target > 0.01;
+        }
+        else FlxTween.tween(sprite, {alpha: target}, duration, {
+            ease: FlxEase.linear,
+            onComplete: function(_:FlxTween) {
+                sprite.visible = target > 0.01;
+            }
+        });
     }
 
     function setSilhouette(enabled:Bool, duration:Float):Void
@@ -287,9 +306,15 @@ class South extends BaseStage
         switch (eventName)
         {
             case "afadein":
-                fadeSprite(value1, 1, Math.isNaN(n2) ? 0 : n2);
+                var fadeInDuration = Math.isNaN(n2) ? 0 : n2;
+                var handledByCharacterIn = PlayState.instance != null
+                    && PlayState.instance.setSouthExtraCharacterAlpha(value1, 1, fadeInDuration);
+                if (!handledByCharacterIn) fadeSprite(value1, 1, fadeInDuration);
             case "afadeout":
-                fadeSprite(value1, 0, Math.isNaN(n2) ? 0 : n2);
+                var fadeOutDuration = Math.isNaN(n2) ? 0 : n2;
+                var handledByCharacterOut = PlayState.instance != null
+                    && PlayState.instance.setSouthExtraCharacterAlpha(value1, 0, fadeOutDuration);
+                if (!handledByCharacterOut) fadeSprite(value1, 0, fadeOutDuration);
             case "badapplelol":
                 var duration = Math.isNaN(n2) ? 0 : n2;
                 if (value1.toLowerCase() == "a")
@@ -1339,7 +1364,7 @@ def patch_html5_south_extra_characters(engine: Path) -> None:
 \t\tinsertSouthExtraCharacter(southExtraCledy);
 \t}
 
-\tpublic function setSouthExtraCharacterAlpha(tag:String, target:Float):Bool
+\tpublic function setSouthExtraCharacterAlpha(tag:String, target:Float, duration:Float = 0):Bool
 \t{
 \t\tif (curStage != "south" || tag == null || Math.isNaN(target)) return false;
 \t\tvar actor:Character = null;
@@ -1353,8 +1378,23 @@ def patch_html5_south_extra_characters(engine: Path) -> None:
 \t\tif (actor == null) return false;
 \t\tif (target < 0) target = 0;
 \t\tif (target > 1) target = 1;
-\t\tactor.alpha = target;
-\t\tactor.visible = target > 0.01;
+\t\tif (Math.isNaN(duration) || duration < 0) duration = 0;
+\t\tFlxTween.cancelTweensOf(actor, ["alpha"]);
+\t\tif (target > 0.01) actor.visible = true;
+\t\tif (duration <= 0)
+\t\t{
+\t\t\tactor.alpha = target;
+\t\t\tactor.visible = target > 0.01;
+\t\t}
+\t\telse
+\t\t{
+\t\t\tFlxTween.tween(actor, {alpha: target}, duration, {
+\t\t\t\tease: FlxEase.linear,
+\t\t\t\tonComplete: function(_:FlxTween) {
+\t\t\t\t\tactor.visible = target > 0.01;
+\t\t\t\t}
+\t\t\t});
+\t\t}
 \t\treturn true;
 \t}
 
