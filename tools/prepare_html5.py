@@ -259,6 +259,13 @@ class South extends BaseStage
             if (dad != null) tweenCharacterColor(dad, target, duration);
             if (gf != null) tweenCharacterColor(gf, target, duration);
         }
+        // Keep the actual Kyle silhouette prop drawable when the silhouette
+        // transition starts. Later chart alpha events remain free to hide it.
+        if (enabled && kyleSprite != null)
+        {
+            kyleSprite.visible = true;
+            kyleSprite.alpha = 1;
+        }
         // These are the separate Kyle sprites drawn directly by the South stage.
         if (kyleSprite != null) tweenCharacterColor(kyleSprite, target, duration);
         if (kyleAltSprite != null) tweenCharacterColor(kyleAltSprite, target, duration);
@@ -1237,6 +1244,14 @@ def patch_html5_south_extra_characters(engine: Path) -> None:
 \t\tsouthDadSilhouetteActive = enabled;
 \t\tsouthGfSilhouetteActive = enabled;
 \t\tsouthKyleSilhouetteActive = enabled;
+\t\t// The intro silhouette can begin before any Kyle note is hit. Restore
+\t\t// the normal Kyle actor here so the silhouette is present independently
+\t\t// of note callbacks; the chart's later alpha events still control exits.
+\t\tif (enabled && southExtraKyle != null)
+\t\t{
+\t\t\tsouthExtraKyle.visible = true;
+\t\t\tsouthExtraKyle.alpha = 1;
+\t\t}
 \t\ttintSouthSilhouetteMap(boyfriendMap, enabled, duration);
 \t\ttintSouthSilhouetteMap(dadMap, enabled, duration);
 \t\ttintSouthSilhouetteMap(gfMap, enabled, duration);
@@ -1775,12 +1790,26 @@ def prepare(engine: Path, mod: Path) -> dict[str, object]:
 
     event_counts: Counter[str] = Counter()
     note_counts: Counter[str] = Counter()
+    event_timeline: list[dict[str, object]] = []
     for event_group in song_data.get("events", []):
         if not isinstance(event_group, list) or len(event_group) < 2 or not isinstance(event_group[1], list):
             continue
+        try:
+            event_time_ms = float(event_group[0])
+        except (TypeError, ValueError):
+            continue
         for event in event_group[1]:
-            if isinstance(event, list) and event:
-                event_counts[str(event[0])] += 1
+            if not isinstance(event, list) or not event:
+                continue
+            event_name = str(event[0])
+            event_counts[event_name] += 1
+            event_timeline.append({
+                "timeMs": round(event_time_ms, 3),
+                "name": event_name,
+                "value1": event[1] if len(event) > 1 else "",
+                "value2": event[2] if len(event) > 2 else "",
+            })
+    event_timeline.sort(key=lambda item: float(item["timeMs"]))
     for section in song_data.get("notes", []):
         if not isinstance(section, dict):
             continue
@@ -1803,6 +1832,7 @@ def prepare(engine: Path, mod: Path) -> dict[str, object]:
         "songSections": len(song_data.get("notes", [])),
         "noteCount": sum(len(section.get("sectionNotes", [])) for section in song_data.get("notes", []) if isinstance(section, dict)),
         "events": dict(event_counts),
+        "eventTimeline": event_timeline,
         "noteTypes": dict(note_counts),
         "embeddedSongAudioFiles": song_count,
         "embeddedSoundFiles": sound_count,
