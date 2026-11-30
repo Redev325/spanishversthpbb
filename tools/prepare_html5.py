@@ -1346,6 +1346,7 @@ def patch_html5_south_extra_characters(engine: Path) -> None:
 \tfunction updateSouthExtraCharacterVisibility():Void
 \t{
 \t\tif (curStage != "south") return;
+\t\tenforceSouthRoleVisibility();
 \t\tvar songMs:Float = Conductor.songPosition;
 \t\t// The chart itself controls the fade-in points; these guards only
 \t\t// hide the extra actors after their final note/scene has completed.
@@ -1375,17 +1376,20 @@ def patch_html5_south_extra_characters(engine: Path) -> None:
 \t\t\t\t\t&& southExtraKyleCorrupted.alpha > 0.01)
 \t\t\t\t\tactor = southExtraKyleCorrupted;
 \t\t\tcase "cledynote":
-\t\t\t\tactor = southExtraCledy;
+\t\t\t\tif (southExtraCledy != null && southExtraCledy.visible && southExtraCledy.alpha > 0.01)
+\t\t\t\t\tactor = southExtraCledy;
 \t\t\tcase "craignote":
-\t\t\t\tactor = southExtraCraig;
+\t\t\t\tif (southExtraCraig != null && southExtraCraig.visible && southExtraCraig.alpha > 0.01)
+\t\t\t\t\tactor = southExtraCraig;
 \t\t}
-\t\tif (actor == null) return;
+\t\t// A custom note may animate an extra singer only while the chart's
+\t\t// alpha events have that singer enabled. Never resurrect a hidden actor
+\t\t// or overwrite an in-progress scripted fade with alpha = 1.
+\t\tif (actor == null || !actor.visible || actor.alpha <= 0.01) return;
 \t\tvar direction:Int = Std.int(Math.abs(note.noteData));
 \t\tif (direction < 0 || direction >= singAnimations.length) return;
 \t\tvar animationName:String = singAnimations[direction];
 \t\tif (actor.animation.getByName(animationName) == null) return;
-\t\tactor.visible = true;
-\t\tactor.alpha = 1;
 \t\tactor.playAnim(animationName, true);
 \t\tactor.holdTimer = 0;
 \t}
